@@ -1,10 +1,12 @@
-
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import "./Login.css";
 
-const API = "http://localhost:5000";
+const API = import.meta.env.VITE_API_URL;
 
 function Login() {
+    const navigate = useNavigate();
+
     const [page, setPage] = useState(
         new URLSearchParams(window.location.search).has("token")
             ? "reset"
@@ -17,33 +19,38 @@ function Login() {
     const [newPassword, setNewPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [message, setMessage] = useState("");
+    const [loading, setLoading] = useState(false);
 
+    // COMMON API FUNCTION
     const callAPI = async (endpoint, data) => {
-        try {
-            const response = await fetch(`${API}/${endpoint}`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(data)
-            });
-
-            const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(result.error || "Something went wrong");
-            }
-
-            return result;
-
-        } catch (error) {
-            throw error;
+        if (!API) {
+            throw new Error("API URL missing. Check your .env file.");
         }
+
+        const response = await fetch(`${API}/${endpoint}`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(data)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                result.message || result.error || "Something went wrong"
+            );
+        }
+
+        return result;
     };
 
     // LOGIN
     const handleLogin = async (e) => {
         e.preventDefault();
+        setMessage("");
+        setLoading(true);
 
         try {
             const result = await callAPI("login", {
@@ -51,21 +58,28 @@ function Login() {
                 password: password
             });
 
+            if (!result.token) {
+                throw new Error("Login succeeded but no token was received from backend.");
+            }
+
             localStorage.setItem("token", result.token);
+            localStorage.setItem("login_id", result.login_id || loginId);
 
-            setMessage("Login successful!");
-
-            // Redirect to chatbot after login
-            window.location.href = "/home";
+            // Navigate to chatbot
+            navigate("/home", { replace: true });
 
         } catch (error) {
             setMessage(error.message);
+        } finally {
+            setLoading(false);
         }
     };
 
     // REGISTER
     const handleRegister = async (e) => {
         e.preventDefault();
+        setMessage("");
+        setLoading(true);
 
         try {
             const result = await callAPI("register", {
@@ -74,38 +88,45 @@ function Login() {
                 password: password
             });
 
-            setMessage(result.message);
+            setMessage(result.message || "Registration successful. Please login.");
 
             setLoginId("");
             setEmail("");
             setPassword("");
-
             setPage("login");
 
         } catch (error) {
             setMessage(error.message);
+        } finally {
+            setLoading(false);
         }
     };
 
     // FORGOT PASSWORD
     const handleForgot = async (e) => {
         e.preventDefault();
+        setMessage("");
+        setLoading(true);
 
         try {
             const result = await callAPI("forgot-password", {
                 login_id: loginId
             });
 
-            setMessage(result.message);
+            setMessage(result.message || "Password reset instructions sent.");
 
         } catch (error) {
             setMessage(error.message);
+        } finally {
+            setLoading(false);
         }
     };
 
     // RESET PASSWORD
     const handleReset = async (e) => {
         e.preventDefault();
+        setMessage("");
+        setLoading(true);
 
         const token = new URLSearchParams(
             window.location.search
@@ -117,7 +138,7 @@ function Login() {
                 new_password: newPassword
             });
 
-            setMessage(result.message);
+            setMessage(result.message || "Password updated successfully.");
             setNewPassword("");
 
             window.history.replaceState(
@@ -130,12 +151,13 @@ function Login() {
 
         } catch (error) {
             setMessage(error.message);
+        } finally {
+            setLoading(false);
         }
     };
 
     return (
         <div className="login-container">
-
             <div className="login-box">
 
                 <h2>
@@ -157,7 +179,6 @@ function Login() {
                 )}
 
                 {/* LOGIN FORM */}
-
                 {page === "login" && (
                     <form onSubmit={handleLogin}>
 
@@ -195,7 +216,9 @@ function Login() {
                             </span>
                         </div>
 
-                        <button type="submit">Login</button>
+                        <button type="submit" disabled={loading}>
+                            {loading ? "Logging in..." : "Login"}
+                        </button>
 
                         <p>
                             New user?
@@ -211,7 +234,6 @@ function Login() {
                 )}
 
                 {/* REGISTER FORM */}
-
                 {page === "register" && (
                     <form onSubmit={handleRegister}>
 
@@ -240,7 +262,9 @@ function Login() {
                             required
                         />
 
-                        <button type="submit">Register</button>
+                        <button type="submit" disabled={loading}>
+                            {loading ? "Registering..." : "Register"}
+                        </button>
 
                         <p>
                             Already registered?
@@ -256,7 +280,6 @@ function Login() {
                 )}
 
                 {/* FORGOT PASSWORD FORM */}
-
                 {page === "forgot" && (
                     <form onSubmit={handleForgot}>
 
@@ -268,8 +291,8 @@ function Login() {
                             required
                         />
 
-                        <button type="submit">
-                            Send Reset Link
+                        <button type="submit" disabled={loading}>
+                            {loading ? "Sending..." : "Send Reset Link"}
                         </button>
 
                         <p>
@@ -285,7 +308,6 @@ function Login() {
                 )}
 
                 {/* RESET PASSWORD FORM */}
-
                 {page === "reset" && (
                     <form onSubmit={handleReset}>
 
@@ -298,8 +320,8 @@ function Login() {
                             required
                         />
 
-                        <button type="submit">
-                            Update Password
+                        <button type="submit" disabled={loading}>
+                            {loading ? "Updating..." : "Update Password"}
                         </button>
 
                         <p>
